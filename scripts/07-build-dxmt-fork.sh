@@ -151,21 +151,14 @@ else
     log_info "Existing clone found — fetching $DXMT_FORK_BRANCH"
     git -C "$DXMT_SRC" fetch origin "$DXMT_FORK_BRANCH"
 
-    # Our own patches/dxmt/*.patch (re-applied below) would otherwise make
-    # the tree look dirty and block every future update. Take them off
-    # first, newest first, so only genuine local edits count as dirty.
-    _patches=("$REPO_ROOT"/patches/dxmt/*.patch)
-    for (( _i = ${#_patches[@]} - 1; _i >= 0; _i-- )); do
-        _patch=${_patches[_i]}
-        [[ -f "$_patch" ]] || continue
-        # Reverse only what is applied in the working tree, not something
-        # the fork has since committed (those files are clean vs HEAD).
-        # (bash 3.2 compatible: no mapfile; DXMT paths contain no spaces)
-        _files=$(git apply --numstat "$_patch" | cut -f3 | tr '\n' ' ')
-        # shellcheck disable=SC2086 # intentional word-split of file list
-        if ! git -C "$DXMT_SRC" diff --quiet -- $_files \
-            && git -C "$DXMT_SRC" apply --reverse --check "$_patch" 2>/dev/null; then
-            git -C "$DXMT_SRC" apply --reverse "$_patch"
+    # v0.8.0 applied patches/dxmt/*.patch to this clone; the fork has since
+    # merged the same fixes (notpop/dxmt#1, #2). Drop local edits that are
+    # byte-identical to the fork's branch tip so they don't count as "dirty"
+    # and block the fast-forward below. Anything else is left untouched.
+    git -C "$DXMT_SRC" diff --name-only -z | while IFS= read -r -d '' _f; do
+        if git -C "$DXMT_SRC" diff --quiet "origin/$DXMT_FORK_BRANCH" -- "$_f"; then
+            git -C "$DXMT_SRC" checkout -- "$_f"
+            log_info "Dropped local copy of upstreamed fix: $_f"
         fi
     done
 
@@ -184,19 +177,6 @@ fi
 log_info "Updating git submodules"
 git -C "$DXMT_SRC" submodule update --init --recursive
 log_ok "Submodules ready"
-
-# The fork predates GCC 16 and the Xcode 27 Metal compiler; patches/dxmt
-# holds the source fixes it needs. Apply each one unless already applied.
-for _patch in "$REPO_ROOT"/patches/dxmt/*.patch; do
-    [[ -f "$_patch" ]] || continue
-    if git -C "$DXMT_SRC" apply --reverse --check "$_patch" 2>/dev/null; then
-        log_ok "Patch already applied: $(basename "$_patch")"
-    else
-        git -C "$DXMT_SRC" apply "$_patch" \
-            || die "Failed to apply $(basename "$_patch") to $DXMT_SRC"
-        log_ok "Applied patch: $(basename "$_patch")"
-    fi
-done
 
 # ---------------------------------------------------------------------------
 # Step 4 — x86_64 LLVM 15 at $LLVM_PREFIX
