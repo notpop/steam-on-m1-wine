@@ -335,15 +335,15 @@ searchable.
 | `winebuild not found at .../toolchains/wine/bin/winebuild` | 3Shain toolchain tarball extracts flat | `07` handles flat and nested layouts |
 | `Undefined symbols ... _ZSTD_compress` linking `airconv` / `winemetal.so` | LLVM auto-detects Homebrew's arm64-only zstd | `07` builds LLVM with `-DLLVM_ENABLE_ZSTD=OFF` (delete `toolchains/llvm` to rebuild) |
 | `redefinition of '_OSSwapInt16'` in `tools/makedep.c` | Xcode clang emits arm64 under `arch -x86_64` | `08` passes `CC='clang -arch x86_64'` explicitly |
-| `'setfill' is not a member of 'std'` in `com_guid.cpp` | GCC 16 no longer includes `<iomanip>` transitively | `07` applies `patches/dxmt/0002-include-iomanip-for-gcc16.patch` |
-| `__metal_atomic_fetch_add_explicit` error in `air_tessellation.metal` | Xcode 27's Metal compiler changed that internal builtin | `07` applies `patches/dxmt/0001-metal-atomic-for-xcode27.patch` (same change as 3Shain/dxmt main) |
+| `'setfill' is not a member of 'std'` in `com_guid.cpp` | GCC 16 no longer includes `<iomanip>` transitively | Fixed in the DXMT fork (notpop/dxmt#1); `07` pulls it |
+| `__metal_atomic_fetch_add_explicit` error in `air_tessellation.metal` | Xcode 27's Metal compiler changed that internal builtin | Fixed in the DXMT fork (notpop/dxmt#2, same change as 3Shain/dxmt main); `07` pulls it |
 | `Your bison version is too old` during Wine configure | Homebrew bison/flex are keg-only, so macOS bison 2.3 is found | `08` puts `$HOMEBREW_PREFIX/opt/{bison,flex}/bin` first on PATH |
 | Build swaps / runs out of memory during LLVM or Wine | One compile job per core; LLVM jobs need ~1 GB each | `07`/`08` use `BUILD_JOBS` (default 6); e.g. `BUILD_JOBS=4 bash install.sh` |
 | `06-install-wrapper.sh` warns that `bin/cef` is missing | Fresh install: Steam downloads CEF on its first launch | Not an error any more. Launch Steam once; `launch-steam.sh` deploys the wrapper on every launch |
 
-Patches in `patches/dxmt/` are applied to the DXMT clone on every run of
-`07` and taken off again before it pulls fork updates, so they never block
-an update. A patch the fork has since committed is detected and skipped.
+If `07` reports "Uncommitted changes detected" in `~/dev/dxmt`, it found
+local edits that are not in the fork and kept them; commit or stash them to
+let it pull fork updates again.
 
 ## Cmd+C / Cmd+V do nothing in Steam
 
