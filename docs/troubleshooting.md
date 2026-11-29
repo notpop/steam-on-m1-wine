@@ -347,12 +347,18 @@ an update. A patch the fork has since committed is detected and skipped.
 
 ## Cmd+C / Cmd+V do nothing in Steam
 
-Windows apps expect Ctrl shortcuts. Since v0.8, `launch-steam.sh` sets
-`LeftCommandIsCtrl` / `RightCommandIsCtrl` = `y` under
-`HKCU\Software\Wine\Mac Driver`, so Cmd acts as Ctrl inside Wine. To opt
-out on a fresh prefix, launch with `MAC_CMD_AS_CTRL=0`. If the keys were
-already written, set them to `n` (e.g. with `regedit` inside the prefix);
-the launcher never overwrites an existing value.
+Windows apps expect Ctrl shortcuts, so Cmd+V does nothing (e.g. when pasting
+a password at the Steam login). Since v0.8, `launch-steam.sh` can map both
+Command keys to Ctrl via winemac.drv's `LeftCommandIsCtrl` /
+`RightCommandIsCtrl`. It is **off by default**, because it also changes Cmd
+shortcuts such as Cmd+Q for every Wine app in the prefix. Opt in once:
+
+```bash
+MAC_CMD_AS_CTRL=1 bash scripts/launch-steam.sh
+```
+
+The setting is stored in the prefix, so later launches (including the Dock
+app) keep it. Turn it back off with `MAC_CMD_AS_CTRL=0` the same way.
 
 ## Still blank: enable wrapper debug log
 

@@ -28,7 +28,6 @@
 #   BUILD_JOBS         parallel compile jobs for 07/08 (default: 6)
 #   WINE_TARBALL_URL   Wine tarball used when the wine-stable cask is
 #                      unavailable (default: Gcenx wine-stable 11.0_1)
-#   MAC_CMD_AS_CTRL    0 = don't map Cmd to Ctrl in launch-steam.sh
 
 set -euo pipefail
 cd "$(dirname "$0")"
