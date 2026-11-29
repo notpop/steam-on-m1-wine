@@ -84,7 +84,9 @@ are missing; subsequent scripts assume this baseline.
 
 ### `01-install-wine.sh` -- Wine + Gatekeeper
 
-Installs `wine-stable` via the Gcenx Homebrew Cask, then removes
+Installs `wine-stable` via the Gcenx Homebrew Cask (or, since Homebrew
+disabled that cask in Sept 2026, unpacks the identical Gcenx 11.0_1 release
+tarball into `/Applications/Wine Stable.app`), then removes
 `com.apple.quarantine` from the bundle. Without that strip, macOS
 Tahoe's unsigned-binary policy SIGKILLs `wine` on first exec.
 

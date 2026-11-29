@@ -110,11 +110,11 @@ On the reference machine (M1 MacBook Pro 13" 2020, 16 GB, macOS Tahoe
 
 | Requirement | Tested value |
 | --- | --- |
-| Mac | Apple Silicon (M1 reference; M2/M3/M4 assumed compatible) |
-| macOS | Tahoe 26.4. Sequoia 15 assumed compatible, not validated. |
+| Mac | Apple Silicon (M1 reference; M2 and M4 reported working by contributors) |
+| macOS | Tahoe 26.4 (reference); 26.2 / 26.6 reported working. Sequoia 15 assumed compatible, not validated. |
 | CPU features | arm64 + Rosetta 2 |
-| Xcode | Command Line Tools |
-| Homebrew | 5.1.x, prefix `/opt/homebrew` |
+| Xcode | Command Line Tools; Xcode 27 Metal toolchain supported since v0.8 |
+| Homebrew | 5.1.x – 7.0.x, prefix `/opt/homebrew` |
 | Disk | ~20 GB free |
 
 Rosetta 2 is installed on first `bash install.sh` run if missing.
@@ -154,7 +154,7 @@ Options` and paste:
 
 | Component | Source | Role |
 | --- | --- | --- |
-| `wine-stable` | Homebrew Cask (Gcenx) | Wine 11.0 runtime |
+| `wine-stable` | Homebrew Cask (Gcenx); falls back to the identical Gcenx release tarball since the cask was disabled in Sept 2026 | Wine 11.0 runtime |
 | `winetricks` | Homebrew formula | Prefix tweaks |
 | `gstreamer-runtime` | Homebrew Cask | Wine A/V codecs |
 | Japanese system fonts | `/System/Library/` (user-owned) | Steam UI glyphs |

@@ -26,6 +26,8 @@
 #   DXMT_SRC      Path to DXMT source checkout   (default: ~/dev/dxmt)
 #   LLVM_PREFIX   x86_64 LLVM install root        (default: $DXMT_SRC/toolchains/llvm)
 #   MESON         meson binary to use             (auto-selected by step 2)
+#   MESON_PIN_ROOT  where the pinned meson is unpacked
+#                   (default: ~/Library/Caches/steam-on-m1-wine)
 
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -83,7 +85,11 @@ log_step "Step 2: meson version check"
 MESON="${MESON:-$HOMEBREW_PREFIX/bin/meson}"
 
 MESON_PIN_VERSION="1.10.2"
-MESON_PIN_DIR="$DXMT_SRC/toolchains/meson-$MESON_PIN_VERSION"
+# Keep the pinned meson OUTSIDE $DXMT_SRC: step 3 treats an existing
+# $DXMT_SRC as a clone, so creating $DXMT_SRC/toolchains here on a fresh
+# machine would make the clone step fail ("not a git repository").
+MESON_PIN_ROOT="${MESON_PIN_ROOT:-$HOME/Library/Caches/steam-on-m1-wine}"
+MESON_PIN_DIR="$MESON_PIN_ROOT/meson-$MESON_PIN_VERSION"
 
 _meson_version() {
     # Prints "MAJOR MINOR PATCH" as three integers: "1 10 2"
@@ -99,9 +105,9 @@ _pin_meson() {
     # ensurepip issues), whereas the release tarball runs as-is.
     if [[ ! -f "$MESON_PIN_DIR/meson.py" ]]; then
         log_info "Downloading standalone meson $MESON_PIN_VERSION"
-        mkdir -p "$DXMT_SRC/toolchains"
+        mkdir -p "$MESON_PIN_ROOT"
         curl -fL "https://github.com/mesonbuild/meson/releases/download/$MESON_PIN_VERSION/meson-$MESON_PIN_VERSION.tar.gz" \
-            | tar -xz -C "$DXMT_SRC/toolchains" \
+            | tar -xz -C "$MESON_PIN_ROOT" \
             || die "Failed to download meson $MESON_PIN_VERSION"
     fi
     MESON="$MESON_PIN_DIR/meson.py"
@@ -133,6 +139,10 @@ fi
 
 log_step "Step 3: DXMT source tree at $DXMT_SRC"
 
+if [[ -d "$DXMT_SRC" && ! -d "$DXMT_SRC/.git" ]]; then
+    die "$DXMT_SRC exists but is not a git clone. Move it aside (or set DXMT_SRC) and re-run."
+fi
+
 if [[ ! -d "$DXMT_SRC" ]]; then
     log_info "Cloning $DXMT_FORK_URL ($DXMT_FORK_BRANCH)"
     git clone --branch "$DXMT_FORK_BRANCH" "$DXMT_FORK_URL" "$DXMT_SRC"
@@ -140,6 +150,24 @@ if [[ ! -d "$DXMT_SRC" ]]; then
 else
     log_info "Existing clone found — fetching $DXMT_FORK_BRANCH"
     git -C "$DXMT_SRC" fetch origin "$DXMT_FORK_BRANCH"
+
+    # Our own patches/dxmt/*.patch (re-applied below) would otherwise make
+    # the tree look dirty and block every future update. Take them off
+    # first, newest first, so only genuine local edits count as dirty.
+    _patches=("$REPO_ROOT"/patches/dxmt/*.patch)
+    for (( _i = ${#_patches[@]} - 1; _i >= 0; _i-- )); do
+        _patch=${_patches[_i]}
+        [[ -f "$_patch" ]] || continue
+        # Reverse only what is applied in the working tree, not something
+        # the fork has since committed (those files are clean vs HEAD).
+        # (bash 3.2 compatible: no mapfile; DXMT paths contain no spaces)
+        _files=$(git apply --numstat "$_patch" | cut -f3 | tr '\n' ' ')
+        # shellcheck disable=SC2086 # intentional word-split of file list
+        if ! git -C "$DXMT_SRC" diff --quiet -- $_files \
+            && git -C "$DXMT_SRC" apply --reverse --check "$_patch" 2>/dev/null; then
+            git -C "$DXMT_SRC" apply --reverse "$_patch"
+        fi
+    done
 
     # Only fast-forward if the working tree is clean.
     if git -C "$DXMT_SRC" diff --quiet && git -C "$DXMT_SRC" diff --cached --quiet; then

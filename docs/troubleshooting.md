@@ -319,11 +319,13 @@ Re-run scripts/03-install-steam.sh to recover.
 4. Once the bootstrap dialog reports "Verification complete", quit
    Steam and rerun `scripts/06-install-wrapper.sh`.
 
-## Install fails on newer toolchains (macOS 26, Homebrew 2026, GCC 16)
+## Install fails on newer toolchains (macOS 26/27, Xcode 27, Homebrew 2026, GCC 16)
 
-Tested on an M2 MacBook Air, macOS 26.2, Homebrew 7.0.6, mingw-w64 GCC 16.2,
-Apple clang 21. The installer now handles the following automatically; they
-are listed here so the error messages are searchable.
+Reported working (v0.8) on an M2 MacBook Air (macOS 26.2, Homebrew 7.0.6,
+Apple clang 21) and an M4 (macOS 26.6, Xcode 27, Homebrew 7.0.11), both with
+mingw-w64 GCC 16.2 and Gcenx Wine 11.0_1. The installer now handles the
+following automatically; they are listed here so the error messages are
+searchable.
 
 | Symptom | Cause | Handling |
 |---|---|---|
@@ -333,8 +335,24 @@ are listed here so the error messages are searchable.
 | `winebuild not found at .../toolchains/wine/bin/winebuild` | 3Shain toolchain tarball extracts flat | `07` handles flat and nested layouts |
 | `Undefined symbols ... _ZSTD_compress` linking `airconv` / `winemetal.so` | LLVM auto-detects Homebrew's arm64-only zstd | `07` builds LLVM with `-DLLVM_ENABLE_ZSTD=OFF` (delete `toolchains/llvm` to rebuild) |
 | `redefinition of '_OSSwapInt16'` in `tools/makedep.c` | Xcode clang emits arm64 under `arch -x86_64` | `08` passes `CC='clang -arch x86_64'` explicitly |
-| `'setfill' is not a member of 'std'` in `com_guid.cpp` | GCC 16 no longer includes `<iomanip>` transitively | Needs `#include <iomanip>` in the DXMT fork (already present in 3Shain/dxmt main) |
-| `06-install-wrapper.sh` can't find `bin/cef` | Steam hasn't bootstrapped its CEF directory yet | Launch Steam once with `scripts/launch-steam.sh`, quit it, re-run `install.sh` |
+| `'setfill' is not a member of 'std'` in `com_guid.cpp` | GCC 16 no longer includes `<iomanip>` transitively | `07` applies `patches/dxmt/0002-include-iomanip-for-gcc16.patch` |
+| `__metal_atomic_fetch_add_explicit` error in `air_tessellation.metal` | Xcode 27's Metal compiler changed that internal builtin | `07` applies `patches/dxmt/0001-metal-atomic-for-xcode27.patch` (same change as 3Shain/dxmt main) |
+| `Your bison version is too old` during Wine configure | Homebrew bison/flex are keg-only, so macOS bison 2.3 is found | `08` puts `$HOMEBREW_PREFIX/opt/{bison,flex}/bin` first on PATH |
+| Build swaps / runs out of memory during LLVM or Wine | One compile job per core; LLVM jobs need ~1 GB each | `07`/`08` use `BUILD_JOBS` (default 6); e.g. `BUILD_JOBS=4 bash install.sh` |
+| `06-install-wrapper.sh` warns that `bin/cef` is missing | Fresh install: Steam downloads CEF on its first launch | Not an error any more. Launch Steam once; `launch-steam.sh` deploys the wrapper on every launch |
+
+Patches in `patches/dxmt/` are applied to the DXMT clone on every run of
+`07` and taken off again before it pulls fork updates, so they never block
+an update. A patch the fork has since committed is detected and skipped.
+
+## Cmd+C / Cmd+V do nothing in Steam
+
+Windows apps expect Ctrl shortcuts. Since v0.8, `launch-steam.sh` sets
+`LeftCommandIsCtrl` / `RightCommandIsCtrl` = `y` under
+`HKCU\Software\Wine\Mac Driver`, so Cmd acts as Ctrl inside Wine. To opt
+out on a fresh prefix, launch with `MAC_CMD_AS_CTRL=0`. If the keys were
+already written, set them to `n` (e.g. with `regedit` inside the prefix);
+the launcher never overwrites an existing value.
 
 ## Still blank: enable wrapper debug log
 
