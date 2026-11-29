@@ -17,6 +17,10 @@
 # Env (optional):
 #   MAC_CMD_AS_CTRL=1   map Cmd to Ctrl inside Wine (stored in the prefix;
 #                       =0 turns it back off). Off by default.
+#   WINE_NO_DOCK_ICON="steam.exe;steamservice.exe"
+#                       Wine processes whose exe is in this list get no Dock icon
+#                       of their own (winemac patch built by step 08). Unset by
+#                       default; passed through to Wine as is.
 
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
