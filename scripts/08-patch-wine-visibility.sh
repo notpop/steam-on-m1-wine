@@ -44,7 +44,9 @@ installed_pub_count=$(nm -g "$installed_so" 2>/dev/null \
 
 # A winemac.so built before the Dock-icon patch existed has the symbols but not
 # the WINE_NO_DOCK_ICON check, so it is rebuilt once.
-has_dock_patch() { strings "$1" 2>/dev/null | grep -q WINE_NO_DOCK_ICON; }
+# Read the binary directly: with pipefail, `strings | grep -q` can return 141
+# (strings killed by SIGPIPE after grep exits early) and report a false miss.
+has_dock_patch() { LC_ALL=C grep -aq WINE_NO_DOCK_ICON "$1" 2>/dev/null; }
 
 if (( installed_pub_count >= 100 )) && has_dock_patch "$installed_so"; then
     log_ok "Already patched ($installed_pub_count public symbols in installed winemac.so, Dock-icon patch present). Nothing to do."
