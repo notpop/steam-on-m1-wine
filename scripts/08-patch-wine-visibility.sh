@@ -6,6 +6,11 @@
 # Only winemac.so is replaced; wineserver, ntdll.so, and every other file in
 # the cask tree are left untouched.
 #
+# The same build also carries patches/winemac-no-dock-icon.patch: processes
+# whose exe is listed in WINE_NO_DOCK_ICON (semicolon-separated, e.g.
+# "steam.exe;steamservice.exe") get no Dock icon of their own. It only acts
+# when that variable is set; launch-steam.sh does not set it.
+#
 # This is step 4 of 4 in the "fixes not available off the shelf" list.
 # See docs/building-for-games.md for full context and the complete list.
 #
@@ -37,17 +42,27 @@ installed_pub_count=$(nm -g "$installed_so" 2>/dev/null \
     | wc -l \
     | tr -d ' ')
 
-if (( installed_pub_count >= 100 )); then
-    log_ok "Already patched ($installed_pub_count public symbols in installed winemac.so). Nothing to do."
+# A winemac.so built before the Dock-icon patch existed has the symbols but not
+# the WINE_NO_DOCK_ICON check, so it is rebuilt once.
+# Read the binary directly: with pipefail, `strings | grep -q` can return 141
+# (strings killed by SIGPIPE after grep exits early) and report a false miss.
+has_dock_patch() { LC_ALL=C grep -aq WINE_NO_DOCK_ICON "$1" 2>/dev/null; }
+
+if (( installed_pub_count >= 100 )) && has_dock_patch "$installed_so"; then
+    log_ok "Already patched ($installed_pub_count public symbols in installed winemac.so, Dock-icon patch present). Nothing to do."
     exit 0
 fi
-log_info "Installed winemac.so has $installed_pub_count public symbols (need >= 100); proceeding."
+if (( installed_pub_count >= 100 )); then
+    log_info "Installed winemac.so has the public symbols but not the Dock-icon patch; rebuilding."
+else
+    log_info "Installed winemac.so has $installed_pub_count public symbols (need >= 100); proceeding."
+fi
 
 # -- Sentinel: built .so is newer than installed? -----------------------------
 
 built_so="$WINE_BUILD_SRC/build/dlls/winemac.drv/winemac.so"
 
-if [[ -f "$built_so" && "$built_so" -nt "$installed_so" ]]; then
+if [[ -f "$built_so" && "$built_so" -nt "$installed_so" ]] && has_dock_patch "$built_so"; then
     log_ok "Built winemac.so ($built_so) is newer than installed; skipping to copy step."
     # Jump straight to the copy/verify section below by setting a flag.
     _SKIP_TO_COPY=1
@@ -95,6 +110,19 @@ if (( _SKIP_TO_COPY == 0 )); then
         git -C "$WINE_BUILD_SRC" merge --ff-only "origin/$WINE_BUILD_BRANCH" 2>/dev/null \
             || log_warn "Wine source tree has local changes; skipping ff-only merge"
         log_ok "Source up to date"
+    fi
+
+    # -- Step 2b: Dock-icon patch ---------------------------------------------
+
+    log_step "Applying patches/winemac-no-dock-icon.patch"
+
+    dock_patch="$REPO_ROOT/patches/winemac-no-dock-icon.patch"
+    if git -C "$WINE_BUILD_SRC" apply --reverse --check "$dock_patch" 2>/dev/null; then
+        log_ok "Already applied"
+    else
+        git -C "$WINE_BUILD_SRC" apply "$dock_patch" \
+            || die "Could not apply $dock_patch to $WINE_BUILD_SRC (local edits in dlls/winemac.drv/cocoa_app.m?)"
+        log_ok "Applied"
     fi
 
     # -- Step 3: Configure ----------------------------------------------------
@@ -162,6 +190,8 @@ if (( built_pub_count < 100 )); then
         "The -fvisibility=default flag may not have taken effect. Check build logs."
 fi
 log_ok "Built winemac.so has $built_pub_count public symbols — looks correct."
+has_dock_patch "$built_so" \
+    || die "Built winemac.so lacks the WINE_NO_DOCK_ICON check; patches/winemac-no-dock-icon.patch did not make it into the build."
 
 # -- Step 6: Copy with backup -------------------------------------------------
 

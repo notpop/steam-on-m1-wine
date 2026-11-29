@@ -29,6 +29,9 @@ Wine (stable)
              `dlls/winemac.drv/winemac.so` over the Homebrew cask.
              The original winemac.so is preserved as
              winemac.so.gcenx-backup.
+             `patches/winemac-no-dock-icon.patch` is a modification of
+             Wine's `dlls/winemac.drv/cocoa_app.m`, applied to that same
+             local build; like Wine, it is LGPL-2.1-or-later.
 
 Winetricks
     License: LGPL-2.1-or-later

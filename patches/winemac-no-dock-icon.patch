@@ -1,0 +1,53 @@
+winemac.drv: optional single Dock icon (WINE_NO_DOCK_ICON).
+
+Every Wine process that opens a window turns itself into a regular macOS app
+and gets its own Dock icon. With WINE_NO_DOCK_ICON set to a semicolon-separated
+list of exe names (case-insensitive, e.g. "steam.exe;steamservice.exe"), a
+process whose exe is in the list stays a background app: no Dock icon, no menu
+bar, but its windows still show and take focus. Unset, nothing changes.
+Modeled on CrossOver's hack 24141. LGPL-2.1-or-later, like Wine.
+
+Only argv[0] and argv[1] are checked: the Wine loader rewrites argv after
+NSProcessInfo takes its copy, so the exe path sits in one of those two slots,
+and scanning every argument would also match Steam's helpers through their
+-steampath= argument.
+
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index 2a9dab2..13e054b 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -230,6 +230,34 @@ - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+             NSString* title;
+             NSMenuItem* item;
+ 
++            /* Suppress Dock icons for processes listed in WINE_NO_DOCK_ICON
++               (semicolon-separated exe names). Modeled on CrossOver's hack 24141. */
++            {
++                const char* nodock = getenv("WINE_NO_DOCK_ICON");
++                if (nodock)
++                {
++                    /* The loader rewrites argv after NSProcessInfo snapshots it, so
++                       the exe path is in argv[0] or argv[1]; later arguments are
++                       not checked (Steam helpers carry -steampath=...steam.exe). */
++                    NSArray* list = [[[NSString stringWithUTF8String:nodock] lowercaseString] componentsSeparatedByString:@";"];
++                    NSCharacterSet* seps = [NSCharacterSet characterSetWithCharactersInString:@"/\\"];
++                    BOOL blocked = NO;
++                    NSArray* args = [[NSProcessInfo processInfo] arguments];
++                    NSUInteger limit = MIN((NSUInteger)2, args.count);
++                    for (NSUInteger i = 0; i < limit; i++)
++                    {
++                        NSString* base = [[[args[i] componentsSeparatedByCharactersInSet:seps] lastObject] lowercaseString];
++                        if (base.length && [list containsObject:base]) { blocked = YES; break; }
++                    }
++                    if (blocked)
++                    {
++                        if (activateIfTransformed)
++                            [self tryToActivateIgnoringOtherApps:YES];
++                        return;
++                    }
++                }
++            }
++
+             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+ 
+             if (activateIfTransformed)
