@@ -319,6 +319,47 @@ Re-run scripts/03-install-steam.sh to recover.
 4. Once the bootstrap dialog reports "Verification complete", quit
    Steam and rerun `scripts/06-install-wrapper.sh`.
 
+## Install fails on newer toolchains (macOS 26/27, Xcode 27, Homebrew 2026, GCC 16)
+
+Reported working (v0.8) on an M2 MacBook Air (macOS 26.2, Homebrew 7.0.6,
+Apple clang 21) and an M4 (macOS 26.6, Xcode 27, Homebrew 7.0.11), both with
+mingw-w64 GCC 16.2 and Gcenx Wine 11.0_1. The installer now handles the
+following automatically; they are listed here so the error messages are
+searchable.
+
+| Symptom | Cause | Handling |
+|---|---|---|
+| `brew install --cask wine-stable` fails / cask disabled | Homebrew disabled the cask (Gatekeeper) in Sept 2026 | `01-install-wine.sh` falls back to the Gcenx release tarball (skips gstreamer-runtime) |
+| `KeyError: ... build.cpp_importstd` during `meson setup` | Bug in meson 1.10.0/1.10.1 | `07` pins meson 1.10.2 via a standalone download |
+| `pip install --user meson` fails | Homebrew Python 3.14 is externally managed | Same: standalone meson download, no pip |
+| `winebuild not found at .../toolchains/wine/bin/winebuild` | 3Shain toolchain tarball extracts flat | `07` handles flat and nested layouts |
+| `Undefined symbols ... _ZSTD_compress` linking `airconv` / `winemetal.so` | LLVM auto-detects Homebrew's arm64-only zstd | `07` builds LLVM with `-DLLVM_ENABLE_ZSTD=OFF` (delete `toolchains/llvm` to rebuild) |
+| `redefinition of '_OSSwapInt16'` in `tools/makedep.c` | Xcode clang emits arm64 under `arch -x86_64` | `08` passes `CC='clang -arch x86_64'` explicitly |
+| `'setfill' is not a member of 'std'` in `com_guid.cpp` | GCC 16 no longer includes `<iomanip>` transitively | `07` applies `patches/dxmt/0002-include-iomanip-for-gcc16.patch` |
+| `__metal_atomic_fetch_add_explicit` error in `air_tessellation.metal` | Xcode 27's Metal compiler changed that internal builtin | `07` applies `patches/dxmt/0001-metal-atomic-for-xcode27.patch` (same change as 3Shain/dxmt main) |
+| `Your bison version is too old` during Wine configure | Homebrew bison/flex are keg-only, so macOS bison 2.3 is found | `08` puts `$HOMEBREW_PREFIX/opt/{bison,flex}/bin` first on PATH |
+| Build swaps / runs out of memory during LLVM or Wine | One compile job per core; LLVM jobs need ~1 GB each | `07`/`08` use `BUILD_JOBS` (default 6); e.g. `BUILD_JOBS=4 bash install.sh` |
+| `06-install-wrapper.sh` warns that `bin/cef` is missing | Fresh install: Steam downloads CEF on its first launch | Not an error any more. Launch Steam once; `launch-steam.sh` deploys the wrapper on every launch |
+
+Patches in `patches/dxmt/` are applied to the DXMT clone on every run of
+`07` and taken off again before it pulls fork updates, so they never block
+an update. A patch the fork has since committed is detected and skipped.
+
+## Cmd+C / Cmd+V do nothing in Steam
+
+Windows apps expect Ctrl shortcuts, so Cmd+V does nothing (e.g. when pasting
+a password at the Steam login). Since v0.8, `launch-steam.sh` can map both
+Command keys to Ctrl via winemac.drv's `LeftCommandIsCtrl` /
+`RightCommandIsCtrl`. It is **off by default**, because it also changes Cmd
+shortcuts such as Cmd+Q for every Wine app in the prefix. Opt in once:
+
+```bash
+MAC_CMD_AS_CTRL=1 bash scripts/launch-steam.sh
+```
+
+The setting is stored in the prefix, so later launches (including the Dock
+app) keep it. Turn it back off with `MAC_CMD_AS_CTRL=0` the same way.
+
 ## Still blank: enable wrapper debug log
 
 Set `STEAMWEBHELPER_WRAPPER_DEBUG=1` in the environment Wine sees. The

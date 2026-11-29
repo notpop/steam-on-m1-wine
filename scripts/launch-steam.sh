@@ -13,6 +13,10 @@
 # Usage:
 #   scripts/launch-steam.sh            # attach and tail Steam's log
 #   scripts/launch-steam.sh --detach   # fire-and-forget, just print paths
+#
+# Env (optional):
+#   MAC_CMD_AS_CTRL=1   map Cmd to Ctrl inside Wine (stored in the prefix;
+#                       =0 turns it back off). Off by default.
 
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -156,6 +160,43 @@ with open(path, 'w', encoding='utf-8', errors='surrogateescape') as f:
     f.write(data)
 PYEOF
         log_ok "Set AllowImmovableWindows=n (virtual desktop window becomes draggable)"
+    fi
+
+    # -- 2e. Wine Mac Driver: Cmd acts as Ctrl (opt-in) ------------------------
+    # Windows apps expect Ctrl+C / Ctrl+V, so Cmd+V does nothing in the Steam
+    # login form. Opt in with MAC_CMD_AS_CTRL=1 to map both Command keys to
+    # Ctrl; MAC_CMD_AS_CTRL=0 turns it back off. The value is stored in the
+    # prefix, so it only has to be passed once. Off by default because it also
+    # changes Cmd shortcuts (e.g. Cmd+Q) for every Wine app in the prefix.
+    # (dlls/winemac.drv/macdrv_main.c: `left_command_is_ctrl`)
+    if [[ "${MAC_CMD_AS_CTRL:-}" == "1" || "${MAC_CMD_AS_CTRL:-}" == "0" ]]; then
+        _cmd_val=n
+        [[ "$MAC_CMD_AS_CTRL" == "1" ]] && _cmd_val=y
+        python3 - "$USER_REG" "$_cmd_val" <<'PYEOF'
+import sys, re
+path, val = sys.argv[1], sys.argv[2]
+with open(path, 'r', encoding='utf-8', errors='surrogateescape') as f:
+    data = f.read()
+section_re = re.compile(r'^\[Software\\\\Wine\\\\Mac Driver\][^\n]*\n', re.MULTILINE)
+m = section_re.search(data)
+if not m:
+    data = data.rstrip() + '\n\n[Software\\\\Wine\\\\Mac Driver]\n'
+    m = section_re.search(data)
+# The section body runs until the next blank line / section header.
+body_end = re.compile(r'^(?:\[|\s*$)', re.MULTILINE).search(data, m.end())
+body_end = body_end.start() if body_end else len(data)
+body = data[m.end():body_end]
+if body and not body.endswith('\n'):
+    body += '\n'
+for key in ('LeftCommandIsCtrl', 'RightCommandIsCtrl'):
+    line = '"%s"="%s"\n' % (key, val)
+    key_re = re.compile(r'^"%s"="[^"]*"\n' % key, re.MULTILINE)
+    body = key_re.sub(line, body) if key_re.search(body) else body + line
+data = data[:m.end()] + body + data[body_end:]
+with open(path, 'w', encoding='utf-8', errors='surrogateescape') as f:
+    f.write(data)
+PYEOF
+        log_ok "Set LeftCommandIsCtrl/RightCommandIsCtrl=${_cmd_val} (MAC_CMD_AS_CTRL=${MAC_CMD_AS_CTRL})"
     fi
 fi
 

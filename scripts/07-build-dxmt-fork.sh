@@ -10,7 +10,7 @@
 # -------------------------------------------------
 # 1. Installs missing Homebrew packages (meson, ninja, bison, flex,
 #    cmake, gettext, mingw-w64, wget).
-# 2. Pins meson to 1.10.x via pip if the system meson is 1.11+.
+# 2. Pins meson to 1.10.2 (standalone download) unless 1.10.2+ is installed.
 # 3. Clones or updates the DXMT fork at $DXMT_SRC.
 # 4. Builds an x86_64 LLVM 15 static library tree at $LLVM_PREFIX
 #    (first run takes ~30 minutes).
@@ -26,6 +26,8 @@
 #   DXMT_SRC      Path to DXMT source checkout   (default: ~/dev/dxmt)
 #   LLVM_PREFIX   x86_64 LLVM install root        (default: $DXMT_SRC/toolchains/llvm)
 #   MESON         meson binary to use             (auto-selected by step 2)
+#   MESON_PIN_ROOT  where the pinned meson is unpacked
+#                   (default: ~/Library/Caches/steam-on-m1-wine)
 
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
@@ -74,7 +76,7 @@ for _pkg in meson ninja bison flex cmake gettext mingw-w64 wget; do
 done
 
 # ---------------------------------------------------------------------------
-# Step 2 — Pin meson to 1.10.x if the system version is 1.11+
+# Step 2 — Pin meson to 1.10.2 unless a compatible 1.10.x is installed
 # ---------------------------------------------------------------------------
 
 log_step "Step 2: meson version check"
@@ -82,41 +84,53 @@ log_step "Step 2: meson version check"
 # Default: use whatever brew installed.
 MESON="${MESON:-$HOMEBREW_PREFIX/bin/meson}"
 
-_meson_major_minor() {
-    # Prints "MAJOR.MINOR" as two integers separated by space: "1 10"
+MESON_PIN_VERSION="1.10.2"
+# Keep the pinned meson OUTSIDE $DXMT_SRC: step 3 treats an existing
+# $DXMT_SRC as a clone, so creating $DXMT_SRC/toolchains here on a fresh
+# machine would make the clone step fail ("not a git repository").
+MESON_PIN_ROOT="${MESON_PIN_ROOT:-$HOME/Library/Caches/steam-on-m1-wine}"
+MESON_PIN_DIR="$MESON_PIN_ROOT/meson-$MESON_PIN_VERSION"
+
+_meson_version() {
+    # Prints "MAJOR MINOR PATCH" as three integers: "1 10 2"
     "$1" --version 2>/dev/null \
         | head -n1 \
         | sed 's/^[^0-9]*//' \
-        | awk -F. '{print $1, $2}'
+        | awk -F. '{print $1, $2, ($3 == "" ? 0 : $3)+0}'
+}
+
+_pin_meson() {
+    # Download a standalone meson release rather than pip-installing it:
+    # pip --user fails on Homebrew's Python 3.14 (externally managed /
+    # ensurepip issues), whereas the release tarball runs as-is.
+    if [[ ! -f "$MESON_PIN_DIR/meson.py" ]]; then
+        log_info "Downloading standalone meson $MESON_PIN_VERSION"
+        mkdir -p "$MESON_PIN_ROOT"
+        curl -fL "https://github.com/mesonbuild/meson/releases/download/$MESON_PIN_VERSION/meson-$MESON_PIN_VERSION.tar.gz" \
+            | tar -xz -C "$MESON_PIN_ROOT" \
+            || die "Failed to download meson $MESON_PIN_VERSION"
+    fi
+    MESON="$MESON_PIN_DIR/meson.py"
+    export MESON
+    log_ok "Using pinned meson $("$MESON" --version) at $MESON"
 }
 
 if [[ -x "$MESON" ]]; then
-    read -r _meson_maj _meson_min <<< "$(_meson_major_minor "$MESON")"
-    log_info "System meson version: ${_meson_maj}.${_meson_min}"
+    read -r _meson_maj _meson_min _meson_pat <<< "$(_meson_version "$MESON")"
+    log_info "System meson version: ${_meson_maj}.${_meson_min}.${_meson_pat}"
 
-    # DXMT's meson.build is incompatible with meson 1.11+.
-    if (( _meson_maj > 1 || ( _meson_maj == 1 && _meson_min >= 11 ) )); then
-        log_warn "meson ${_meson_maj}.${_meson_min} is too new for DXMT (need 1.10.x)."
-        log_warn "Pinning to meson==1.10.1 via pip --user."
-        python3 -m pip install --user 'meson==1.10.1' --quiet
-
-        # Derive the user-base bin directory at runtime so it works on
-        # any Python 3 minor version.
-        _user_base=$(python3 -m site --user-base)
-        MESON="$_user_base/bin/meson"
-        export MESON
-
-        if [[ ! -x "$MESON" ]]; then
-            die "pip installed meson==1.10.1 but $MESON is not executable."
-        fi
-        read -r _new_maj _new_min <<< "$(_meson_major_minor "$MESON")"
-        log_ok "Using pinned meson ${_new_maj}.${_new_min} at $MESON"
+    # DXMT's meson.build is incompatible with meson 1.11+, and 1.10.0/1.10.1
+    # crash during setup with "KeyError: ... build.cpp_importstd" (fixed in
+    # 1.10.2). Anything outside 1.10.2+ within the 1.10 series gets pinned.
+    if (( _meson_maj != 1 || _meson_min != 10 || _meson_pat < 2 )); then
+        log_warn "meson ${_meson_maj}.${_meson_min}.${_meson_pat} is not compatible with DXMT (need 1.10.2+ within 1.10.x)."
+        _pin_meson
     else
-        log_ok "meson ${_meson_maj}.${_meson_min} is compatible — no pin needed"
+        log_ok "meson ${_meson_maj}.${_meson_min}.${_meson_pat} is compatible, no pin needed"
         export MESON
     fi
 else
-    die "meson not found at $MESON after brew install. Set MESON to the correct path."
+    _pin_meson
 fi
 
 # ---------------------------------------------------------------------------
@@ -125,6 +139,10 @@ fi
 
 log_step "Step 3: DXMT source tree at $DXMT_SRC"
 
+if [[ -d "$DXMT_SRC" && ! -d "$DXMT_SRC/.git" ]]; then
+    die "$DXMT_SRC exists but is not a git clone. Move it aside (or set DXMT_SRC) and re-run."
+fi
+
 if [[ ! -d "$DXMT_SRC" ]]; then
     log_info "Cloning $DXMT_FORK_URL ($DXMT_FORK_BRANCH)"
     git clone --branch "$DXMT_FORK_BRANCH" "$DXMT_FORK_URL" "$DXMT_SRC"
@@ -132,6 +150,24 @@ if [[ ! -d "$DXMT_SRC" ]]; then
 else
     log_info "Existing clone found — fetching $DXMT_FORK_BRANCH"
     git -C "$DXMT_SRC" fetch origin "$DXMT_FORK_BRANCH"
+
+    # Our own patches/dxmt/*.patch (re-applied below) would otherwise make
+    # the tree look dirty and block every future update. Take them off
+    # first, newest first, so only genuine local edits count as dirty.
+    _patches=("$REPO_ROOT"/patches/dxmt/*.patch)
+    for (( _i = ${#_patches[@]} - 1; _i >= 0; _i-- )); do
+        _patch=${_patches[_i]}
+        [[ -f "$_patch" ]] || continue
+        # Reverse only what is applied in the working tree, not something
+        # the fork has since committed (those files are clean vs HEAD).
+        # (bash 3.2 compatible: no mapfile; DXMT paths contain no spaces)
+        _files=$(git apply --numstat "$_patch" | cut -f3 | tr '\n' ' ')
+        # shellcheck disable=SC2086 # intentional word-split of file list
+        if ! git -C "$DXMT_SRC" diff --quiet -- $_files \
+            && git -C "$DXMT_SRC" apply --reverse --check "$_patch" 2>/dev/null; then
+            git -C "$DXMT_SRC" apply --reverse "$_patch"
+        fi
+    done
 
     # Only fast-forward if the working tree is clean.
     if git -C "$DXMT_SRC" diff --quiet && git -C "$DXMT_SRC" diff --cached --quiet; then
@@ -148,6 +184,19 @@ fi
 log_info "Updating git submodules"
 git -C "$DXMT_SRC" submodule update --init --recursive
 log_ok "Submodules ready"
+
+# The fork predates GCC 16 and the Xcode 27 Metal compiler; patches/dxmt
+# holds the source fixes it needs. Apply each one unless already applied.
+for _patch in "$REPO_ROOT"/patches/dxmt/*.patch; do
+    [[ -f "$_patch" ]] || continue
+    if git -C "$DXMT_SRC" apply --reverse --check "$_patch" 2>/dev/null; then
+        log_ok "Patch already applied: $(basename "$_patch")"
+    else
+        git -C "$DXMT_SRC" apply "$_patch" \
+            || die "Failed to apply $(basename "$_patch") to $DXMT_SRC"
+        log_ok "Applied patch: $(basename "$_patch")"
+    fi
+done
 
 # ---------------------------------------------------------------------------
 # Step 4 — x86_64 LLVM 15 at $LLVM_PREFIX
@@ -185,12 +234,13 @@ else
         -DLLVM_INCLUDE_TESTS=OFF \
         -DLLVM_INCLUDE_EXAMPLES=OFF \
         -DLLVM_ENABLE_RTTI=ON \
+        -DLLVM_ENABLE_ZSTD=OFF \
         -DCMAKE_BUILD_TYPE=Release \
         "-DCMAKE_OSX_ARCHITECTURES=x86_64" \
         "-DCMAKE_INSTALL_PREFIX=$LLVM_PREFIX"
 
     log_info "cmake build (this takes ~30 min)"
-    cmake --build "$_llvm_build_dir"
+    cmake --build "$_llvm_build_dir" --parallel "$BUILD_JOBS"
 
     log_info "cmake install"
     cmake --install "$_llvm_build_dir"
@@ -222,14 +272,20 @@ else
     fi
 
     log_info "Extracting Wine toolchain"
-    tar -xzf "$_wine_tarball" -C "$_tc_parent"
-
-    # The tarball may extract to a versioned directory (e.g. wine-8.16-3shain).
-    # Normalise it to the expected name.
-    _extracted=$(find "$_tc_parent" -mindepth 1 -maxdepth 1 -type d -name 'wine-*' | head -n1)
-    if [[ -n "$_extracted" && "$_extracted" != "$WINE_TOOLCHAIN" ]]; then
+    # Extract into a scratch dir first: depending on the release, the
+    # tarball is either flat (./bin, ./lib, ...) or wrapped in a
+    # versioned directory (e.g. wine-8.16-3shain/). Handle both.
+    _tc_tmp="$_tc_parent/.wine-extract"
+    rm -rf "$_tc_tmp" && mkdir -p "$_tc_tmp"
+    tar -xzf "$_wine_tarball" -C "$_tc_tmp"
+    rm -rf "$WINE_TOOLCHAIN"
+    if [[ -d "$_tc_tmp/bin" ]]; then
+        mv "$_tc_tmp" "$WINE_TOOLCHAIN"
+    else
+        _extracted=$(find "$_tc_tmp" -mindepth 1 -maxdepth 1 -type d | head -n1)
+        [[ -n "$_extracted" ]] || die "Wine toolchain tarball was empty"
         mv "$_extracted" "$WINE_TOOLCHAIN"
-        log_ok "Renamed $(basename "$_extracted") -> wine"
+        rm -rf "$_tc_tmp"
     fi
 
     [[ -x "$WINE_TOOLCHAIN/bin/winebuild" ]] \
