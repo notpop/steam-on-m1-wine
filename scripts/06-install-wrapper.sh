@@ -43,11 +43,11 @@ log_ok "Built $WRAPPER_BIN ($(wc -c < "$WRAPPER_BIN" | tr -d ' ') bytes)"
 # -- Install into each cef.winXXX dir -----------------------------------------
 STEAM_CEF_ROOT="$WINEPREFIX/drive_c/Program Files (x86)/Steam/bin/cef"
 if [[ ! -d "$STEAM_CEF_ROOT" ]]; then
-    # A fresh install only has the bootstrapper; Steam downloads bin/cef on
-    # its first launch. scripts/launch-steam.sh redeploys the wrapper on every
-    # later launch, so skip here instead of failing install.sh.
-    log_warn "Steam CEF directory not found at $STEAM_CEF_ROOT (fresh install)."
-    log_warn "Launch Steam once so it downloads CEF; the next launch installs the wrapper."
+    # scripts/05b-bootstrap-steam.sh normally downloads bin/cef first. If
+    # that did not finish, scripts/launch-steam.sh retries it and deploys
+    # the wrapper on the next launch, so skip here instead of failing.
+    log_warn "Steam CEF directory not found at $STEAM_CEF_ROOT (client not downloaded yet)."
+    log_warn "Run scripts/05b-bootstrap-steam.sh, or just launch Steam; the wrapper is installed then."
     exit 0
 fi
 

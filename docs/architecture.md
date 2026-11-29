@@ -124,6 +124,16 @@ Places the system CA bundle at `C:\windows\cacert.pem` and installs
 Microsoft core fonts. Without corefonts some CEF error pages refuse to
 lay out, which presents as another blank screen.
 
+### `05b-bootstrap-steam.sh` -- first-run client download
+
+`03` only installs Valve's bootstrapper; the real client, including the
+`bin/cef/cef.winXXX/` directories that `06` wraps, is downloaded the first
+time Steam runs. This step starts Steam once **without** `-noverifyfiles`
+(with it, the bootstrapper can skip the update entirely), waits until the
+CEF directories exist and the web helper has started, then shuts Steam
+down. It is skipped when `bin/cef` already exists, never fails the install,
+and `launch-steam.sh` runs it again if a launch finds `bin/cef` missing.
+
 ### `06-install-wrapper.sh` -- steamwebhelper wrapper
 
 Builds `wrapper/steamwebhelper.exe` from C using Homebrew's

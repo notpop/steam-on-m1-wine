@@ -26,6 +26,8 @@
 #   LLVM_PREFIX        where the x86_64 LLVM 15 lives (default: $DXMT_SRC/toolchains/llvm)
 #   WINE_BUILD_SRC     where Wine 11.0 source lives (default: ~/dev/wine-build/wine)
 #   BUILD_JOBS         parallel compile jobs for 07/08 (default: 6)
+#   STEAM_BOOTSTRAP_TIMEOUT  seconds 05b waits for Steam's first-run
+#                      client download (default: 1200)
 #   WINE_TARBALL_URL   Wine tarball used when the wine-stable cask is
 #                      unavailable (default: Gcenx wine-stable 11.0_1)
 
@@ -70,6 +72,7 @@ core_steps=(
     scripts/03-install-steam.sh
     scripts/04-install-dxmt.sh
     scripts/05-fix-ssl.sh
+    scripts/05b-bootstrap-steam.sh
     scripts/06-install-wrapper.sh
 )
 

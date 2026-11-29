@@ -339,7 +339,7 @@ searchable.
 | `__metal_atomic_fetch_add_explicit` error in `air_tessellation.metal` | Xcode 27's Metal compiler changed that internal builtin | `07` applies `patches/dxmt/0001-metal-atomic-for-xcode27.patch` (same change as 3Shain/dxmt main) |
 | `Your bison version is too old` during Wine configure | Homebrew bison/flex are keg-only, so macOS bison 2.3 is found | `08` puts `$HOMEBREW_PREFIX/opt/{bison,flex}/bin` first on PATH |
 | Build swaps / runs out of memory during LLVM or Wine | One compile job per core; LLVM jobs need ~1 GB each | `07`/`08` use `BUILD_JOBS` (default 6); e.g. `BUILD_JOBS=4 bash install.sh` |
-| `06-install-wrapper.sh` warns that `bin/cef` is missing | Fresh install: Steam downloads CEF on its first launch | Not an error any more. Launch Steam once; `launch-steam.sh` deploys the wrapper on every launch |
+| `06-install-wrapper.sh` warns that `bin/cef` is missing | Fresh install: Steam downloads its client (incl. CEF) on its first run | `05b-bootstrap-steam.sh` runs Steam once and waits for it. If it timed out, launching Steam retries it; raise `STEAM_BOOTSTRAP_TIMEOUT` on a slow connection |
 
 Patches in `patches/dxmt/` are applied to the DXMT clone on every run of
 `07` and taken off again before it pulls fork updates, so they never block

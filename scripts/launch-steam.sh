@@ -63,6 +63,18 @@ fi
 # scripts/06-install-wrapper.sh whenever we detect the wrapper has been
 # evicted from any of the cef.winXXX directories.
 WRAPPER_BIN="$REPO_ROOT/wrapper/steamwebhelper.exe"
+
+# On a fresh prefix Steam has not downloaded its client yet, so there is no
+# bin/cef to put the wrapper into and this launch would paint a black
+# window. Let 05b do the first-run download (it starts and stops Steam on
+# its own), so the checks below find the CEF directories.
+STEAM_CEF_ROOT="$WINEPREFIX/drive_c/Program Files (x86)/Steam/bin/cef"
+if [[ ! -d "$STEAM_CEF_ROOT" ]]; then
+    log_info "Steam client not downloaded yet; running the first-run bootstrap"
+    "$REPO_ROOT/scripts/05b-bootstrap-steam.sh" \
+        || log_warn "Bootstrap did not finish; Steam will start without the wrapper"
+fi
+
 if [[ -f "$WRAPPER_BIN" ]]; then
     wrapper_md5=$(md5 -q "$WRAPPER_BIN")
     wrapper_needs_redeploy=0
@@ -72,7 +84,7 @@ if [[ -f "$WRAPPER_BIN" ]]; then
             wrapper_needs_redeploy=1
             log_warn "Wrapper missing/overwritten in $(basename "$cef_dir")"
         fi
-    done < <(find "$WINEPREFIX/drive_c/Program Files (x86)/Steam/bin/cef" \
+    done < <(find "$STEAM_CEF_ROOT" \
         -maxdepth 1 -type d -name "cef.win*" -print0 2>/dev/null)
 
     if (( wrapper_needs_redeploy == 1 )); then
