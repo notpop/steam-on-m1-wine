@@ -198,6 +198,7 @@ from the vendor the first time the corresponding script runs.
 │   ├── 03-install-steam.sh
 │   ├── 04-install-dxmt.sh           # v0.74 fallback
 │   ├── 05-fix-ssl.sh
+│   ├── 05b-bootstrap-steam.sh       # First-run Steam client download
 │   ├── 06-install-wrapper.sh
 │   ├── 07-build-dxmt-fork.sh        # v0.6 DXMT fork (auto)
 │   ├── 08-patch-wine-visibility.sh  # Wine -fvisibility=default rebuild
